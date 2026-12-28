@@ -12,6 +12,8 @@ module;
 #include <string>
 #include <utility>
 #include <vector>
+#include <unordered_map>
+#include <unordered_set>
 
 export module helios.core.log.Logger;
 
@@ -59,14 +61,23 @@ private:
      */
     mutable std::mutex sinkMutex_;
 
+    mutable std::uint64_t onceId_ = 0;
+
+    mutable std::unordered_map<std::uint64_t, std::unordered_set<std::string>> onceLogged_;
+
     /**
      * @brief Dispatches a message to all registered sinks.
      *
      * @param level The log level of the message.
      * @param msg The message to dispatch.
      */
-    void dispatch(LogLevel level, const std::string& msg) const noexcept {
+    void dispatch(const LogLevel level, const std::string& msg) const noexcept {
         if (!enabled_) {
+            return;
+        }
+
+        if (const auto id = std::exchange(onceId_, 0);
+            id != 0 && !onceLogged_[id].insert(msg).second) {
             return;
         }
 
@@ -118,6 +129,18 @@ public:
      * @param scope The textual scope used as a prefix in log output (e.g. "helios::engine::rendering").
      */
     explicit Logger(std::string scope) : scope_(std::move(scope)) {}
+
+
+
+    /**
+     * @brief Writes a message only once if logging is enabled.
+     *
+     * @return A reference to the logger for chaining.
+     */
+    const Logger& once(const std::uint64_t id) const noexcept {
+        onceId_ = id;
+        return *this;
+    }
 
     /**
      * @brief Enables or disables log output for this Logger instance.
